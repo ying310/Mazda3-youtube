@@ -36,17 +36,16 @@
   .q-item:focus{border-color:var(--amber);background:rgba(255,176,32,.10)}
   svg{display:block;flex:none}
 
-  .app{display:flex;height:100%;width:100%}
+  .app{position:relative;height:100%;width:100%}
 
-  /* ---------- Stage (left, ultrawide) ---------- */
+  /* ---------- Stage: video always fills the whole viewport ----------
+     The control panel is a collapsible overlay drawer (below), so it
+     never squeezes the stage whether it is open or closed. */
   .stage{
-    flex:1 1 auto; min-width:0; position:relative; background:#000;
+    position:absolute;inset:0; min-width:0; background:#000;
     display:grid; place-items:center; overflow:hidden;
     container-type:size;
   }
-  /* Theater mode: panel gone, stage (and therefore the video) takes
-     the whole viewport instead of leaving the panel's space empty. */
-  body.panel-hidden .stage{flex:1 1 100%;width:100%}
   .player-shell{
     position:relative; background:#000; overflow:hidden; flex:none;
     /* Largest 16:9 box that fits the stage: width-bound on tall
@@ -86,7 +85,7 @@
   .hud-bottom-left{
     position:absolute;left:12px;bottom:12px;z-index:6;
     display:flex;flex-direction:column;align-items:flex-start;gap:6px;
-    max-width:min(92%,560px);pointer-events:none;
+    max-width:min(calc(100% - 184px),560px);pointer-events:none;
   }
   .size-badge{
     background:rgba(10,13,18,.78);border:1px solid rgba(255,255,255,.16);
@@ -104,24 +103,27 @@
     transition:background .15s,color .15s;
   }
   .knob-diag.hit{background:rgba(255,176,32,.92);color:#1a1200}
-  /* Theater-mode recall: one small translucent pill, bottom-right.
-     Dimmed so it does not distract, fully opaque on hover / knob focus. */
+  /* Floating recall button: the only chrome over the full-screen
+     video while the drawer is closed. Solid enough to spot at a
+     glance (and to hold the knob focus ring), tucked in the corner. */
   .show-panel-btn{
-    position:absolute;right:14px;z-index:7;display:none;
+    position:absolute;right:14px;z-index:30;display:flex;
     bottom:calc(14px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
-    min-height:48px;padding:0 18px;border-radius:999px;
-    background:rgba(18,22,28,.55);border:1px solid rgba(255,255,255,.30);color:#fff;
-    font-size:14.5px;font-weight:700;align-items:center;gap:8px;backdrop-filter:blur(6px);
-    opacity:.45;transition:opacity .2s,background .2s;
+    min-height:52px;padding:0 20px;border-radius:999px;
+    background:rgba(18,22,28,.86);border:1.5px solid rgba(255,176,32,.65);color:#fff;
+    font-size:15.5px;font-weight:800;align-items:center;gap:8px;backdrop-filter:blur(6px);
+    box-shadow:0 8px 28px rgba(0,0,0,.55);
+    transition:background .2s,border-color .2s;
   }
-  .show-panel-btn:hover,.show-panel-btn:focus{opacity:1;background:rgba(18,22,28,.94);border-color:#4da3ff}
-  body.panel-hidden .panel{display:none}
-  body.panel-hidden .show-panel-btn{display:flex}
+  /* position:absolute re-asserted: the generic button:focus rule sets
+     position:relative, which would drop this pill into the stage grid. */
+  .show-panel-btn:hover,.show-panel-btn:focus{position:absolute;background:rgba(28,35,46,.97);border-color:var(--amber)}
+  body.panel-open .show-panel-btn{display:none}
   .hud-bottom-left{transition:opacity .2s}
-  body.panel-hidden .hud-bottom-left{opacity:.55}
+  body.panel-open .hud-bottom-left{opacity:.55}
 
   .error-banner{
-    position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:8;
+    position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:45;
     display:none;align-items:center;gap:12px;max-width:min(92%,640px);
     background:rgba(46,10,16,.94);border:1px solid #7a1f2e;color:#ffd9de;
     padding:12px 16px;border-radius:var(--radius);font-size:14.5px;line-height:1.5;
@@ -132,13 +134,37 @@
     background:var(--red);color:#fff;font-weight:700;
   }
 
-  /* ---------- Control panel (right, kept narrow: video first) ---------- */
+  /* ---------- Control drawer: overlays the video from the right ----------
+     Closed by default (video full-screen); slides in over the stage
+     without changing its size. visibility:hidden while closed keeps
+     its controls out of knob/keyboard focus order. Width is capped at
+     85vw so it stays usable when embedded in a narrow dashboard pane. */
+  .panel-scrim{
+    position:fixed;inset:0;z-index:35;background:rgba(2,4,7,.42);
+    opacity:0;pointer-events:none;transition:opacity .3s;
+  }
+  body.panel-open .panel-scrim{opacity:1;pointer-events:auto}
   .panel{
-    flex:0 0 clamp(272px,21vw,320px);
+    position:fixed;top:0;right:0;bottom:0;z-index:40;
+    width:min(380px,85vw);
     background:linear-gradient(180deg,#141a22 0%,var(--panel) 120px);
     border-left:1px solid var(--line);
+    box-shadow:-24px 0 64px rgba(0,0,0,.6);
     display:flex;flex-direction:column;gap:8px;
-    padding:12px 12px 10px;min-height:0;overflow:hidden;
+    padding:12px 12px calc(10px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    min-height:0;overflow-y:auto;overscroll-behavior:contain;
+    scrollbar-width:thin;scrollbar-color:#333e4f transparent;
+    transform:translateX(105%);visibility:hidden;
+    transition:transform .32s cubic-bezier(.32,.72,.24,1),visibility 0s linear .32s;
+  }
+  body.panel-open .panel{
+    transform:translateX(0);visibility:visible;
+    transition:transform .32s cubic-bezier(.32,.72,.24,1);
+  }
+  .panel>*{flex:0 0 auto}
+  .panel>.queue{flex:1 1 auto}
+  @media (prefers-reduced-motion:reduce){
+    .panel,.panel-scrim{transition:none}
   }
   .panel-head{display:flex;align-items:center;gap:9px}
   .panel-head .dot{width:11px;height:11px;border-radius:50%;background:var(--red);box-shadow:0 0 12px rgba(255,31,61,.8)}
@@ -323,14 +349,12 @@
   .btn-cancel{background:var(--panel3);border:1px solid var(--line)}
   .btn-delete{flex:0 0 54px !important;background:rgba(255,31,61,.12);border:1px solid rgba(255,31,61,.4);color:#ff8fa0;display:grid;place-items:center}
 
-  /* ---------- Narrow / portrait: stack ---------- */
+  /* ---------- Narrow / portrait (incl. dashboard pane): same drawer ----------
+     Video still fills the viewport; the drawer just takes up to 85%
+     of the width and scrolls internally when height runs short. */
   @media (max-width:900px), (orientation:portrait) and (max-width:1100px){
-    .app{flex-direction:column}
-    .stage{flex:0 0 auto;width:100%;aspect-ratio:16/9;max-height:46dvh}
-    .stage.fill .player-shell{width:100cqw;height:100cqh}
-    body.panel-hidden .stage{flex:1 1 auto;aspect-ratio:auto;max-height:none}
-    .panel{flex:1 1 auto;border-left:0;border-top:1px solid var(--line);overflow-y:auto}
-    .queue{flex:none;min-height:0;overflow:visible}
+    .panel{width:min(380px,85vw)}
+    .queue{min-height:120px}
     .shortcuts{grid-template-columns:repeat(4,1fr)}
   }
   @media (max-width:600px){
@@ -345,7 +369,7 @@
   }
   /* Short landscape screens (car head unit height) */
   @media (max-height:560px) and (min-width:901px){
-    .panel{gap:6px;padding:9px 11px 8px;flex-basis:clamp(262px,20vw,300px)}
+    .panel{gap:6px;padding:9px 11px calc(8px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));width:min(348px,85vw)}
     .t-btn{height:48px}
     .url-input,.paste-btn{height:44px}
     .btn-play-now,.btn-add{height:44px}
@@ -368,7 +392,7 @@
             <svg width="38" height="38" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
           </div>
           <h2>貼上 YouTube 連結開始播放</h2>
-          <p>在右側貼上影片、直播、Shorts 或播放清單連結，按「立即播放」，或點「跨年直播」選台。按「劇場」可收起控制欄、影片滿版。</p>
+          <p>點右下角「設定/選台」打開控制欄，貼上影片、直播、Shorts 或播放清單連結按「立即播放」，或點「跨年直播」選台；開始播放後控制欄會自動收合、影片滿版。</p>
         </div>
       </div>
     </div>
@@ -378,9 +402,9 @@
       <button type="button" id="errorNextBtn">下一部</button>
     </div>
 
-    <button type="button" class="show-panel-btn" id="showPanelBtn" aria-label="顯示控制欄">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
-      控制欄
+    <button type="button" class="show-panel-btn" id="showPanelBtn" aria-label="打開設定與選台" aria-expanded="false" aria-controls="panel">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09c.24.7.8 1.26 1.5 1.51.62.2 1.3.1 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.24.6.84 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.7.24-1.26.8-1.51 1.5z"/></svg>
+      設定/選台
     </button>
 
     <div class="hud-bottom-left">
@@ -389,16 +413,17 @@
     </div>
   </section>
 
-  <!-- ===== Control panel ===== -->
-  <aside class="panel" id="panel" aria-label="播放控制">
+  <!-- ===== Control drawer (overlay, closed by default) ===== -->
+  <div class="panel-scrim" id="panelScrim" aria-hidden="true"></div>
+  <aside class="panel" id="panel" aria-label="播放控制" aria-hidden="true" inert>
     <div class="panel-head">
       <span class="dot" aria-hidden="true"></span>
       <div style="min-width:0">
         <h1>YouTube 車機播放</h1>
-        <div class="sub">影片優先 · 劇場模式滿版</div>
+        <div class="sub">影片滿版 · 設定收合</div>
       </div>
       <div class="head-spacer"></div>
-      <button type="button" class="icon-btn" id="hidePanelBtn" aria-label="劇場模式：收起控制欄，影片滿版" title="劇場模式：收起控制欄，影片滿版">
+      <button type="button" class="icon-btn" id="hidePanelBtn" aria-label="收合設定，影片滿版" title="收合設定，影片滿版">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
       </button>
     </div>
@@ -451,9 +476,9 @@
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/></svg>
         <span id="fillLabel">填滿</span>
       </button>
-      <button type="button" class="opt-btn" id="theaterBtn" aria-pressed="false" title="劇場模式：收起控制欄，影片吃滿整個畫面">
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="13" rx="2"/><path d="M10.2 8.2v5.6l4.8-2.8z" fill="currentColor" stroke="none"/><path d="M8.5 21h7"/></svg>
-        劇場
+      <button type="button" class="opt-btn" id="theaterBtn" title="收合設定，影片吃滿整個畫面">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 5 7 7-7 7M13 5l7 7-7 7"/></svg>
+        收合
       </button>
       <button type="button" class="opt-btn" id="fullscreenBtn" title="全螢幕">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 4h6v2.4H6.4V10H4zM14 4h6v6h-2.4V6.4H14zM4 14h2.4v3.6H10V20H4zM17.6 14H20v6h-6v-2.4h3.6z"/></svg>
@@ -556,6 +581,7 @@
     shortcuts: $("shortcuts"), editHint: $("editHint"), editShortcutsBtn: $("editShortcutsBtn"),
     queue: $("queue"), queueCount: $("queueCount"), clearQueueBtn: $("clearQueueBtn"),
     toast: $("toast"), errorBanner: $("errorBanner"), errorText: $("errorText"),
+    panel: $("panel"), showPanelBtn: $("showPanelBtn"),
     modal: $("modalBackdrop"), scName: $("scName"), scUrl: $("scUrl"),
     scDeleteBtn: $("scDeleteBtn"), modalTitle: $("modalTitle")
   };
@@ -1027,6 +1053,8 @@
     }
     playIndex(targetIndex, true);
     toast("開始播放");
+    // Shortcut / 立即播放 chosen: collapse the drawer, video full-screen.
+    closePanel();
   }
 
   function addToQueue(items){
@@ -1291,24 +1319,31 @@
     requestAnimationFrame(updateSizeBadge);
     toast(state.fill ? "填滿超寬螢幕（上下裁切，無黑邊）" : "16:9 等比顯示");
   });
-  /* Theater mode: panel collapses to the small bottom-right recall
-     pill and the stage/video expands to the full viewport. Focus
-     moves to the recall pill so the knob can always bring it back. */
-  function setTheater(on){
-    document.body.classList.toggle("panel-hidden", on);
-    var tb = $("theaterBtn");
-    tb.classList.toggle("on", on);
-    tb.setAttribute("aria-pressed", on ? "true" : "false");
-    if(on) focusEl($("showPanelBtn"));
-    else focusEl(tb);
+  /* Collapsible drawer: closed by default so the video fills the
+     viewport; opening slides the panel over the video (stage size
+     never changes). Focus follows the drawer: opening lands on the
+     first shortcut, closing returns to the floating button, so the
+     knob can always open and close it. */
+  function panelIsOpen(){ return document.body.classList.contains("panel-open"); }
+  function openPanel(){
+    document.body.classList.add("panel-open");
+    els.panel.removeAttribute("inert");
+    els.panel.setAttribute("aria-hidden", "false");
+    els.showPanelBtn.setAttribute("aria-expanded", "true");
+    focusFirstShortcut();
     requestAnimationFrame(updateSizeBadge);
   }
-  function toggleTheater(){
-    var on = !document.body.classList.contains("panel-hidden");
-    setTheater(on);
-    toast(on ? "劇場模式：影片滿版，點右下角叫回控制欄" : "已顯示控制欄");
+  function closePanel(){
+    document.body.classList.remove("panel-open");
+    els.panel.setAttribute("inert", "");
+    els.panel.setAttribute("aria-hidden", "true");
+    els.showPanelBtn.setAttribute("aria-expanded", "false");
+    focusEl(els.showPanelBtn);
+    requestAnimationFrame(updateSizeBadge);
   }
-  $("theaterBtn").addEventListener("click", toggleTheater);
+  function togglePanel(){ if(panelIsOpen()) closePanel(); else openPanel(); }
+  $("theaterBtn").addEventListener("click", closePanel);
+  $("panelScrim").addEventListener("click", closePanel);
   $("fullscreenBtn").addEventListener("click", function(){
     var target = els.stage;
     if(document.fullscreenElement){
@@ -1317,16 +1352,16 @@
     }
     if(target.requestFullscreen){
       target.requestFullscreen().catch(function(){
-        setTheater(true);
-        toast("此瀏覽器不支援全螢幕，已切換劇場模式滿版");
+        closePanel();
+        toast("此瀏覽器不支援全螢幕，已收合設定、影片滿版");
       });
     }else{
-      setTheater(true);
-      toast("劇場模式：影片滿版，點右下角叫回控制欄");
+      closePanel();
+      toast("已收合設定，影片滿版");
     }
   });
-  $("hidePanelBtn").addEventListener("click", function(){ setTheater(true); });
-  $("showPanelBtn").addEventListener("click", function(){ setTheater(false); });
+  $("hidePanelBtn").addEventListener("click", closePanel);
+  els.showPanelBtn.addEventListener("click", openPanel);
   $("errorNextBtn").addEventListener("click", function(){
     hideError(); nextInQueue(false);
   });
@@ -1434,8 +1469,13 @@
       moveFocusSequential(ev.shiftKey ? -1 : 1, true);
       return;
     }
-    if(els.modal.classList.contains("show") && key === "Escape"){
+    if(key === "Escape" && els.modal.classList.contains("show")){
       closeEditor();
+      return;
+    }
+    if(key === "Escape" && panelIsOpen()){
+      ev.preventDefault();
+      closePanel();
       return;
     }
     // Media keys some head units / steering-wheel controls send.
@@ -1484,15 +1524,12 @@
         if(activeIsControl) active.click();
         else $("playPauseBtn").click();
         break;
-      case "Escape":
-        if(document.body.classList.contains("panel-hidden")) setTheater(false);
-        break;
       default:
         if(els.modal.classList.contains("show")) break;
         if(key === "n" || key === "N") nextInQueue(false);
         else if(key === "p" || key === "P") prevInQueue();
         else if(key === "f" || key === "F") $("fullscreenBtn").click();
-        else if(key === "t" || key === "T") toggleTheater();
+        else if(key === "t" || key === "T") togglePanel();
     }
   });
   // Space activates on keydown above; stop the native keyup click so
@@ -1545,8 +1582,9 @@
   renderShortcuts();
   updateNowPlaying();
   updateSizeBadge();
-  // Knob-ready: start on the first New Year live shortcut.
-  focusFirstShortcut();
+  // Drawer starts collapsed (video full-screen); knob focus starts
+  // on the floating 設定/選台 button so Enter opens the drawer.
+  focusEl(els.showPanelBtn);
   state.queue.forEach(fetchTitle);
 
   // Load the YouTube IFrame Player API.
