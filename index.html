@@ -1034,7 +1034,7 @@
     try{
       if(item.type === "playlist"){
         pendingPlaylistStartId = item.startVideoId || null;
-        var opts = { listType: "playlist", list: item.id, index: 0, startSeconds: 0 };
+        var opts = { listType: "playlist", list: item.id };
         if(autoplay) player.loadPlaylist(opts); else player.cuePlaylist(opts);
         if(player.setLoop) player.setLoop(state.loop);
       }else{
