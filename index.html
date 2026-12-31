@@ -25,7 +25,15 @@
     padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
   }
   button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
-  button:focus-visible,input:focus-visible{outline:3px solid #4da3ff;outline-offset:2px}
+  /* Knob / keyboard focus: thick amber ring, readable from the driver's seat */
+  button:focus,.q-item:focus{
+    outline:3px solid var(--amber);outline-offset:2px;
+    box-shadow:0 0 0 6px rgba(255,176,32,.32),0 6px 18px rgba(0,0,0,.45);
+    position:relative;z-index:3;
+  }
+  .shortcut:focus,.t-btn:focus,.opt-btn:focus,.mini-btn:focus,.icon-btn:focus,
+  .paste-btn:focus,.btn-add:focus{background:var(--panel3);color:#fff}
+  .q-item:focus{border-color:var(--amber);background:rgba(255,176,32,.10)}
   svg{display:block;flex:none}
 
   .app{display:flex;height:100%;width:100%}
@@ -67,14 +75,27 @@
   .empty-state h2{margin:0 0 8px;font-size:clamp(20px,3cqw,32px);font-weight:900;letter-spacing:.02em}
   .empty-state p{margin:0 auto;max-width:520px;color:var(--muted);font-size:clamp(13px,1.4cqw,16px);line-height:1.7}
 
-  .size-badge{
+  .hud-bottom-left{
     position:absolute;left:12px;bottom:12px;z-index:6;
+    display:flex;flex-direction:column;align-items:flex-start;gap:6px;
+    max-width:min(92%,560px);pointer-events:none;
+  }
+  .size-badge{
     background:rgba(10,13,18,.78);border:1px solid rgba(255,255,255,.16);
     color:#cfe0f5;font-size:12.5px;font-weight:700;letter-spacing:.04em;
-    padding:6px 10px;border-radius:999px;pointer-events:none;
+    padding:6px 10px;border-radius:999px;
     font-variant-numeric:tabular-nums;backdrop-filter:blur(6px);
   }
   .size-badge b{color:#fff}
+  .knob-diag{
+    background:rgba(10,13,18,.78);border:1px solid rgba(255,176,32,.45);
+    color:#ffd27a;font-size:12.5px;font-weight:700;letter-spacing:.03em;
+    padding:6px 10px;border-radius:999px;max-width:100%;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    font-variant-numeric:tabular-nums;backdrop-filter:blur(6px);
+    transition:background .15s,color .15s;
+  }
+  .knob-diag.hit{background:rgba(255,176,32,.92);color:#1a1200}
   .show-panel-btn{
     position:absolute;top:14px;right:14px;z-index:7;display:none;
     min-height:52px;padding:0 20px;border-radius:999px;
@@ -123,7 +144,7 @@
     padding:0 14px;font-size:15.5px;font-family:inherit;
   }
   .url-input::placeholder{color:var(--faint)}
-  .url-input:focus{border-color:var(--red);outline:none}
+  .url-input:focus{border-color:var(--amber);outline:3px solid rgba(255,176,32,.4);outline-offset:1px}
   .paste-btn{
     flex:none;height:54px;padding:0 16px;border-radius:12px;
     background:var(--panel3);border:1px solid var(--line);
@@ -281,7 +302,7 @@
     width:100%;height:54px;border-radius:12px;background:#0b0f15;
     border:1.5px solid var(--line);color:var(--text);padding:0 14px;font-size:15.5px;font-family:inherit;
   }
-  .modal input:focus{border-color:var(--red);outline:none}
+  .modal input:focus{border-color:var(--amber);outline:3px solid rgba(255,176,32,.4);outline-offset:1px}
   .modal-actions{display:flex;gap:8px;margin-top:20px}
   .modal-actions button{flex:1;height:54px;border-radius:12px;font-size:15.5px;font-weight:800}
   .btn-save{background:linear-gradient(180deg,#ff2e4d,var(--red-dark));color:#fff}
@@ -348,7 +369,10 @@
       控制欄
     </button>
 
-    <div class="size-badge" id="sizeBadge" title="目前視窗尺寸">視窗 <b>— × —</b></div>
+    <div class="hud-bottom-left">
+      <div class="knob-diag" id="knobDiag" title="最近收到的鍵盤／旋鈕／滾輪／觸控事件">旋鈕測試：轉動旋鈕看這裡有沒有反應</div>
+      <div class="size-badge" id="sizeBadge" title="目前視窗尺寸">視窗 <b>— × —</b></div>
+    </div>
   </section>
 
   <!-- ===== Control panel ===== -->
@@ -500,12 +524,14 @@
   var toastTimer = null, errorTimer = null;
   var saveTick = 0;
   var playbackState = "idle"; // idle | loading | playing | paused | failed
+  var diagCount = 0, diagTimer = null;
+  var wheelAccum = 0, wheelTimer = null;
 
   function uid(){ return Math.random().toString(36).slice(2,9) + Date.now().toString(36).slice(-4); }
   function $(id){ return document.getElementById(id); }
 
   var els = {
-    stage: $("stage"), empty: $("emptyState"), sizeBadge: $("sizeBadge"),
+    stage: $("stage"), empty: $("emptyState"), sizeBadge: $("sizeBadge"), knobDiag: $("knobDiag"),
     urlInput: $("urlInput"), nowPlaying: $("nowPlaying"), nowTitle: $("nowTitle"),
     playPauseIcon: $("playPauseIcon"), playPauseLabel: $("playPauseLabel"),
     loopBtn: $("loopBtn"), fillBtn: $("fillBtn"), fillLabel: $("fillLabel"),
@@ -668,8 +694,122 @@
   }
   function hideError(){ els.errorBanner.classList.remove("show"); }
 
+  /* ---------------- Knob / keyboard navigation ----------------
+     Mazda Commander knob events go to the CarPlay app (Carvia); whether
+     they reach this page depends on Carvia. If it forwards them as
+     arrow keys, Tab, or wheel events, the handlers below turn them into
+     focus movement. The diagnostic pill shows the last event received
+     so the driver can tell in the car whether anything arrives at all. */
+  function diag(label){
+    diagCount++;
+    els.knobDiag.textContent = label + " · #" + diagCount;
+    els.knobDiag.classList.add("hit");
+    clearTimeout(diagTimer);
+    diagTimer = setTimeout(function(){ els.knobDiag.classList.remove("hit"); }, 350);
+  }
+
+  function isVisible(el){
+    if(!el || el.disabled) return false;
+    var rects = el.getClientRects();
+    if(!rects || rects.length === 0) return false;
+    var style = window.getComputedStyle(el);
+    return style.display !== "none" && style.visibility !== "hidden";
+  }
+  function isTextField(el){
+    if(!el) return false;
+    var tag = el.tagName || "";
+    return tag === "TEXTAREA" || (tag === "INPUT" && el.type !== "button" && el.type !== "submit");
+  }
+  /* All operable elements in DOM order. While the shortcut editor is
+     open, navigation stays inside it. Text fields are included for Tab
+     but excluded from arrow/wheel movement (includeText=false) so a
+     knob user can never get stranded inside the URL box, where arrow
+     keys belong to text editing. */
+  function focusables(includeText){
+    var root = els.modal.classList.contains("show") ? els.modal : document;
+    var nodes = root.querySelectorAll("button, input, textarea, [tabindex='0']");
+    var list = [];
+    for(var i = 0; i < nodes.length; i++){
+      var el = nodes[i];
+      if(!includeText && isTextField(el)) continue;
+      if(isVisible(el)) list.push(el);
+    }
+    return list;
+  }
+  function focusEl(el){
+    if(!el) return;
+    try{ el.focus({ preventScroll: true }); }catch(e){ el.focus(); }
+    // Keep the focused row visible inside the queue's own scroll box.
+    if(els.queue.contains(el)){
+      var row = el.classList.contains("q-item") ? el : el.closest(".q-item");
+      if(row){
+        var top = row.offsetTop - els.queue.offsetTop;
+        if(top < els.queue.scrollTop) els.queue.scrollTop = Math.max(0, top - 6);
+        else if(top + row.offsetHeight > els.queue.scrollTop + els.queue.clientHeight){
+          els.queue.scrollTop = top + row.offsetHeight - els.queue.clientHeight + 6;
+        }
+      }
+    }else if(el.scrollIntoView){
+      // Stacked (portrait) layout scrolls the panel; desktop does not.
+      var panel = $("panel");
+      if(panel && panel.contains(el) && panel.scrollHeight > panel.clientHeight){
+        el.scrollIntoView({ block: "nearest" });
+      }
+    }
+  }
+  function focusFirstShortcut(){
+    var first = els.shortcuts.querySelector(".shortcut");
+    if(first && isVisible(first)) focusEl(first);
+  }
+  /* Sequential move (Tab / wheel / PageUp / PageDown), wrapping at ends. */
+  function moveFocusSequential(step, includeText){
+    var list = focusables(includeText);
+    if(list.length === 0) return;
+    var idx = list.indexOf(document.activeElement);
+    var next;
+    if(idx < 0) next = step >= 0 ? 0 : list.length - 1;
+    else next = ((idx + step) % list.length + list.length) % list.length;
+    focusEl(list[next]);
+  }
+  /* Directional move: nearest element whose centre lies that way,
+     penalising sideways offset so grid rows/columns feel natural. */
+  function moveFocusDirection(dx, dy){
+    var list = focusables(false);
+    if(list.length === 0) return;
+    var current = document.activeElement;
+    if(list.indexOf(current) < 0){ focusFirstShortcut(); if(list.indexOf(document.activeElement) < 0) focusEl(list[0]); return; }
+    var r = current.getBoundingClientRect();
+    var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    var best = null, bestScore = Infinity;
+    list.forEach(function(el){
+      if(el === current) return;
+      var b = el.getBoundingClientRect();
+      var ex = b.left + b.width / 2 - cx;
+      var ey = b.top + b.height / 2 - cy;
+      var primary = dx !== 0 ? ex * dx : ey * dy;
+      var sideways = dx !== 0 ? Math.abs(ey) : Math.abs(ex);
+      if(primary < 8) return; // not in that direction
+      var score = primary + sideways * 2.5;
+      if(score < bestScore){ bestScore = score; best = el; }
+    });
+    if(best) focusEl(best);
+  }
+
   /* ---------------- Rendering ---------------- */
   function renderQueue(){
+    // Remember knob focus inside the queue so re-renders don't drop it.
+    var focusRow = -1, focusRemove = false;
+    var active = document.activeElement;
+    if(active && els.queue.contains(active)){
+      var rows = els.queue.querySelectorAll(".q-item");
+      for(var fi = 0; fi < rows.length; fi++){
+        if(rows[fi] === active || rows[fi].contains(active)){
+          focusRow = fi;
+          focusRemove = active.classList.contains("q-remove");
+          break;
+        }
+      }
+    }
     els.queue.innerHTML = "";
     els.queueCount.textContent = state.queue.length ? state.queue.length + " 部" : "";
     els.empty.classList.toggle("show", state.queue.length === 0);
@@ -678,12 +818,15 @@
       empty.className = "queue-empty";
       empty.textContent = "清單是空的。貼上連結加入，或點跨年直播開始播放。";
       els.queue.appendChild(empty);
+      if(focusRow >= 0) focusFirstShortcut();
       return;
     }
     state.queue.forEach(function(item, index){
       var row = document.createElement("div");
       row.className = "q-item" + (index === state.currentIndex ? " current" : "") + (item.failed ? " failed" : "");
       row.setAttribute("role", "listitem");
+      row.tabIndex = 0;
+      row.setAttribute("aria-label", defaultTitle(item) + "，按 Enter 播放");
 
       var thumb = thumbUrl(item);
       if(thumb){
@@ -730,8 +873,15 @@
       row.addEventListener("click", function(){ playIndex(index, true); });
       els.queue.appendChild(row);
     });
+    if(focusRow >= 0){
+      var newRows = els.queue.querySelectorAll(".q-item");
+      var targetRow = newRows[Math.min(focusRow, newRows.length - 1)];
+      if(targetRow){
+        focusEl(focusRemove ? (targetRow.querySelector(".q-remove") || targetRow) : targetRow);
+      }
+    }
     var current = els.queue.querySelector(".q-item.current");
-    if(current && els.queue.scrollHeight > els.queue.clientHeight){
+    if(focusRow < 0 && current && els.queue.scrollHeight > els.queue.clientHeight){
       // Scroll only the queue box itself — never the whole panel/page.
       var top = current.offsetTop - els.queue.offsetTop;
       if(top < els.queue.scrollTop || top + current.offsetHeight > els.queue.scrollTop + els.queue.clientHeight){
@@ -741,6 +891,14 @@
   }
 
   function renderShortcuts(){
+    var focusIdx = -1;
+    var activeSc = document.activeElement;
+    if(activeSc && els.shortcuts.contains(activeSc)){
+      var oldBtns = els.shortcuts.querySelectorAll(".shortcut");
+      for(var si = 0; si < oldBtns.length; si++){
+        if(oldBtns[si] === activeSc){ focusIdx = si; break; }
+      }
+    }
     els.shortcuts.innerHTML = "";
     els.shortcuts.classList.toggle("editing", editMode);
     els.editHint.classList.toggle("show", editMode);
@@ -763,6 +921,10 @@
       });
       els.shortcuts.appendChild(btn);
     });
+    if(focusIdx >= 0){
+      var newBtns = els.shortcuts.querySelectorAll(".shortcut");
+      if(newBtns.length) focusEl(newBtns[Math.min(focusIdx, newBtns.length - 1)]);
+    }
   }
 
   function currentItem(){
@@ -1119,18 +1281,22 @@
     if(target.requestFullscreen){
       target.requestFullscreen().catch(function(){
         document.body.classList.add("panel-hidden");
+        focusEl($("showPanelBtn"));
         toast("此瀏覽器不支援全螢幕，已隱藏控制欄");
       });
     }else{
       document.body.classList.add("panel-hidden");
+      focusEl($("showPanelBtn"));
       toast("已隱藏控制欄，點右上角可恢復");
     }
   });
   $("hidePanelBtn").addEventListener("click", function(){
     document.body.classList.add("panel-hidden");
+    focusEl($("showPanelBtn"));
   });
   $("showPanelBtn").addEventListener("click", function(){
     document.body.classList.remove("panel-hidden");
+    focusFirstShortcut();
   });
   $("errorNextBtn").addEventListener("click", function(){
     hideError(); nextInQueue(false);
@@ -1168,7 +1334,20 @@
     els.modal.classList.add("show");
     setTimeout(function(){ els.scName.focus(); }, 60);
   }
-  function closeEditor(){ els.modal.classList.remove("show"); editingShortcutUid = null; }
+  function closeEditor(){
+    els.modal.classList.remove("show");
+    var uidWas = editingShortcutUid;
+    editingShortcutUid = null;
+    // Return knob focus to the shortcut that was being edited.
+    var idx = -1;
+    for(var i = 0; i < state.shortcuts.length; i++){
+      if(state.shortcuts[i].uid === uidWas){ idx = i; break; }
+    }
+    var btns = els.shortcuts.querySelectorAll(".shortcut");
+    if(idx >= 0 && btns[idx]) focusEl(btns[idx]);
+    else if(uidWas && btns.length) focusEl(btns[0]);
+    else focusEl($("addShortcutBtn"));
+  }
   $("addShortcutBtn").addEventListener("click", function(){
     if(state.shortcuts.length >= 8){ toast("捷徑最多 8 個，先刪除不用的"); return; }
     openEditor(null);
@@ -1212,19 +1391,105 @@
     toast("捷徑已刪除");
   });
 
-  /* ---------------- Keyboard (desktop) ---------------- */
+  /* ---------------- Keyboard / knob ----------------
+     Arrow keys move focus spatially, Tab / wheel move sequentially,
+     Enter / Space activates the focused control. While typing in a
+     text field, arrows and Space keep their normal editing behaviour;
+     only Tab (and Escape in the editor) are intercepted. */
   document.addEventListener("keydown", function(ev){
-    var tag = (ev.target && ev.target.tagName) || "";
-    if(tag === "INPUT" || tag === "TEXTAREA") return;
-    if(els.modal.classList.contains("show")){
-      if(ev.key === "Escape") closeEditor();
+    var key = ev.key || "";
+    diag("key: " + (key === " " ? "Space" : key));
+
+    if(key === "Tab"){
+      ev.preventDefault();
+      moveFocusSequential(ev.shiftKey ? -1 : 1, true);
       return;
     }
-    if(ev.code === "Space"){ ev.preventDefault(); $("playPauseBtn").click(); }
-    else if(ev.key === "n" || ev.key === "N") nextInQueue(false);
-    else if(ev.key === "p" || ev.key === "P") prevInQueue();
-    else if(ev.key === "f" || ev.key === "F") $("fullscreenBtn").click();
+    if(els.modal.classList.contains("show") && key === "Escape"){
+      closeEditor();
+      return;
+    }
+    // Media keys some head units / steering-wheel controls send.
+    if(key === "MediaPlayPause"){ ev.preventDefault(); $("playPauseBtn").click(); return; }
+    if(key === "MediaTrackNext"){ ev.preventDefault(); nextInQueue(false); return; }
+    if(key === "MediaTrackPrevious"){ ev.preventDefault(); prevInQueue(); return; }
+
+    if(isTextField(ev.target)) return; // typing: arrows/Space edit text
+
+    var active = document.activeElement;
+    var activeIsControl = active && (active.tagName === "BUTTON" ||
+      (active.classList && active.classList.contains("q-item")));
+
+    switch(key){
+      case "ArrowUp":    ev.preventDefault(); moveFocusDirection(0, -1); break;
+      case "ArrowDown":  ev.preventDefault(); moveFocusDirection(0, 1); break;
+      case "ArrowLeft":  ev.preventDefault(); moveFocusDirection(-1, 0); break;
+      case "ArrowRight": ev.preventDefault(); moveFocusDirection(1, 0); break;
+      case "PageDown":   ev.preventDefault(); moveFocusSequential(4, false); break;
+      case "PageUp":     ev.preventDefault(); moveFocusSequential(-4, false); break;
+      case "Home": {
+        ev.preventDefault();
+        var homeList = focusables(false);
+        if(homeList.length) focusEl(homeList[0]);
+        break;
+      }
+      case "End": {
+        ev.preventDefault();
+        var endList = focusables(false);
+        if(endList.length) focusEl(endList[endList.length - 1]);
+        break;
+      }
+      case "Enter":
+      case "Select":
+        // Buttons fire click natively on Enter; queue rows need a hand.
+        if(active && active.classList && active.classList.contains("q-item")){
+          ev.preventDefault();
+          active.click();
+        }else if(key === "Select" && activeIsControl){
+          ev.preventDefault();
+          active.click();
+        }
+        break;
+      case " ":
+        ev.preventDefault();
+        if(activeIsControl) active.click();
+        else $("playPauseBtn").click();
+        break;
+      case "Escape":
+        if(document.body.classList.contains("panel-hidden")){
+          document.body.classList.remove("panel-hidden");
+          focusFirstShortcut();
+        }
+        break;
+      default:
+        if(els.modal.classList.contains("show")) break;
+        if(key === "n" || key === "N") nextInQueue(false);
+        else if(key === "p" || key === "P") prevInQueue();
+        else if(key === "f" || key === "F") $("fullscreenBtn").click();
+    }
   });
+  // Space activates on keydown above; stop the native keyup click so
+  // a focused button is not triggered twice.
+  document.addEventListener("keyup", function(ev){
+    if(ev.key === " " && !isTextField(ev.target)) ev.preventDefault();
+  });
+
+  /* Wheel = knob rotation on some head units: accumulate small deltas
+     (trackpads, fine detents) and step focus once per ~50 units. */
+  window.addEventListener("wheel", function(ev){
+    var delta = Math.abs(ev.deltaY) >= Math.abs(ev.deltaX) ? ev.deltaY : ev.deltaX;
+    diag("wheel: " + (delta > 0 ? "+" : "") + Math.round(delta));
+    ev.preventDefault();
+    wheelAccum += delta;
+    clearTimeout(wheelTimer);
+    wheelTimer = setTimeout(function(){ wheelAccum = 0; }, 400);
+    if(Math.abs(wheelAccum) >= 50){
+      moveFocusSequential(wheelAccum > 0 ? 1 : -1, false);
+      wheelAccum = 0;
+    }
+  }, { passive: false });
+
+  window.addEventListener("touchstart", function(){ diag("touch"); }, { passive: true });
 
   /* ---------------- Window size badge ---------------- */
   function updateSizeBadge(){
@@ -1248,6 +1513,8 @@
   renderShortcuts();
   updateNowPlaying();
   updateSizeBadge();
+  // Knob-ready: start on the first New Year live shortcut.
+  focusFirstShortcut();
   state.queue.forEach(fetchTitle);
 
   // Load the YouTube IFrame Player API.
