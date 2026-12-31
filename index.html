@@ -42,8 +42,13 @@
      never squeezes the stage whether it is open or closed. The shell
      and the YouTube iframe both stretch to 100% x 100% of the stage
      (which is 100% of the viewport, or of the dashboard iframe when
-     embedded); YouTube letterboxes the 16:9 video inside its own
-     frame, so there is no extra black border from this page. */
+     embedded). Filling the frame alone is not enough, though: inside
+     a non-16:9 frame YouTube letterboxes the video, so it still looks
+     small. Fill mode (the default, .stage.fill below) therefore scales
+     the iframe itself up to cover the stage and crops the overflow,
+     so the picture — not just the document — fills the whole frame.
+     Turning fill off returns to plain 100% x 100% (16:9 等比 with
+     YouTube's own black bars). */
   .stage{
     position:absolute;inset:0; width:100%;height:100%;
     margin:0;padding:0; min-width:0; background:#000;
@@ -55,7 +60,18 @@
     width:100%;height:100%;margin:0;padding:0;
   }
   #player,.player-shell iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#000}
-  /* Fill mode: scale the 16:9 frame to cover the whole stage, cropping top/bottom */
+  /* Fill mode (default): scale the 16:9 iframe to COVER the stage.
+     Cover math for a 16:9 frame in a W x H stage:
+       width  = max(W, 177.778% of H)   (16/9 = 1.77778)
+       height = max(H, 56.25% of W)     (9/16 = 0.5625)
+     Ultrawide stage (W/H > 16/9): width = W, height overshoots and
+     top/bottom crop. Narrow/tall stage (dashboard pane): height = H,
+     width overshoots and left/right crop. Either way the iframe is
+     centred and the video picture covers every pixel of the stage.
+     cqw/cqh measure the stage itself (container-type:size above), so
+     this holds at any embed size; the vw/vh line before it is the
+     fallback for webviews without container units (stage = viewport
+     there, so vw/vh measure the same box). */
   .stage.fill .player-shell{width:100%;height:100%;width:100cqw;height:100cqh;aspect-ratio:auto}
   .stage.fill #player,.stage.fill .player-shell iframe{
     inset:auto; left:50%; top:50%; transform:translate(-50%,-50%);
@@ -381,7 +397,7 @@
 <div class="app">
 
   <!-- ===== Player stage ===== -->
-  <section class="stage" id="stage" aria-label="影片播放區">
+  <section class="stage fill" id="stage" aria-label="影片播放區">
     <div class="player-shell" id="playerShell">
       <div id="player"></div>
       <div class="empty-state" id="emptyState">
@@ -470,9 +486,9 @@
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2.8 20.5 6 17 9.2"/><path d="M3.5 12V9.5A3.5 3.5 0 0 1 7 6h13.5"/><path d="m7 21.2-3.5-3.2L7 14.8"/><path d="M20.5 12v2.5A3.5 3.5 0 0 1 17 18H3.5"/></svg>
         循環
       </button>
-      <button type="button" class="opt-btn" id="fillBtn" aria-pressed="false" title="填滿超寬螢幕（上下裁切）／16:9 等比">
+      <button type="button" class="opt-btn on" id="fillBtn" aria-pressed="true" title="填滿整個畫面（裁切、無黑邊）／16:9 等比切換">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/></svg>
-        <span id="fillLabel">填滿</span>
+        <span id="fillLabel">等比</span>
       </button>
       <button type="button" class="opt-btn" id="theaterBtn" title="收合設定，影片吃滿整個畫面">
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 5 7 7-7 7M13 5l7 7-7 7"/></svg>
@@ -551,7 +567,8 @@
     volume: 100,
     muted: false,
     loop: false,
-    fill: false,
+    fill: true,           // cover-crop by default: picture fills the frame
+    fillDefaultApplied: true, // one-time migration flag, see load()
     savedTime: 0
   };
   var player = null;
@@ -624,10 +641,16 @@
           state.volume = 100;
           state.muted = false;
           state.loop = !!data.loop;
-          state.fill = !!data.fill;
+          // One-time migration: saves from before fill became the
+          // default carry fill:false (the old default, not necessarily
+          // a choice). Force fill on once and stamp the flag; after
+          // that, a manual switch back to 等比 is stored with the flag
+          // and respected on every later load.
+          state.fill = data.fillDefaultApplied ? !!data.fill : true;
+          state.fillDefaultApplied = true;
           state.savedTime = (typeof data.savedTime === "number") ? data.savedTime : 0;
           if(state.currentIndex >= state.queue.length) state.currentIndex = state.queue.length - 1;
-          if(migrated) save();
+          if(migrated || !data.fillDefaultApplied) save();
           return;
         }
       }catch(e){}
@@ -1315,7 +1338,7 @@
     state.fill = !state.fill;
     syncOptionButtons(); save();
     requestAnimationFrame(updateSizeBadge);
-    toast(state.fill ? "填滿超寬螢幕（上下裁切，無黑邊）" : "16:9 等比顯示");
+    toast(state.fill ? "填滿整個畫面（裁切，無黑邊）" : "16:9 等比顯示（可能有黑邊）");
   });
   /* Collapsible drawer: closed by default so the video fills the
      viewport; opening slides the panel over the video (stage size
@@ -1558,14 +1581,19 @@
     var w = window.innerWidth, h = window.innerHeight;
     var ratio = (w / h);
     var ratioText = ratio >= 2.4 ? "超寬" : ratio >= 1.7 ? "寬螢幕" : ratio >= 1.2 ? "橫向" : "直向";
-    var shell = $("playerShell");
-    var rect = shell ? shell.getBoundingClientRect() : null;
+    // Measure the YouTube iframe itself, not the shell: in fill mode
+    // it is deliberately larger than the window (cover + crop), which
+    // is exactly what proves the picture fills the frame.
+    var frame = document.querySelector("#playerShell iframe") || $("player");
+    var rect = frame ? frame.getBoundingClientRect() : null;
     var videoText = (rect && rect.width > 0)
       ? " · 影片 <b>" + Math.round(rect.width) + " × " + Math.round(rect.height) + "</b>"
       : "";
-    els.sizeBadge.innerHTML = "視窗 <b>" + w + " × " + h + "</b> · " + ratioText + videoText;
+    els.sizeBadge.innerHTML = "視窗 <b>" + w + " × " + h + "</b> · " + ratioText + videoText +
+      " · " + (state.fill ? "填滿" : "等比");
   }
   window.addEventListener("resize", updateSizeBadge);
+  document.addEventListener("fullscreenchange", function(){ setTimeout(updateSizeBadge, 60); });
   window.addEventListener("orientationchange", function(){ setTimeout(updateSizeBadge, 250); });
 
   window.addEventListener("beforeunload", persistPosition);
