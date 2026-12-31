@@ -44,23 +44,31 @@
     display:grid; place-items:center; overflow:hidden;
     container-type:size;
   }
+  /* Theater mode: panel gone, stage (and therefore the video) takes
+     the whole viewport instead of leaving the panel's space empty. */
+  body.panel-hidden .stage{flex:1 1 100%;width:100%}
   .player-shell{
-    position:relative; background:#000; overflow:hidden;
-    width:min(100%,calc(100dvh * 16 / 9));
+    position:relative; background:#000; overflow:hidden; flex:none;
+    /* Largest 16:9 box that fits the stage: width-bound on tall
+       screens, height-bound on the ultrawide car display. The vh/dvh
+       fallbacks keep it full-size on webviews without container units. */
+    width:min(100%,177.778vh);
+    width:min(100%,177.778dvh);
     width:min(100cqw,177.778cqh);
     aspect-ratio:16/9;
   }
-  #player{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#000}
+  #player,.player-shell iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#000}
   /* Fill mode: scale the 16:9 frame to cover the whole stage, cropping top/bottom */
-  .stage.fill .player-shell{width:100cqw;height:100cqh;aspect-ratio:auto}
-  .stage.fill #player{
+  .stage.fill .player-shell{width:100%;height:100%;width:100cqw;height:100cqh;aspect-ratio:auto}
+  .stage.fill #player,.stage.fill .player-shell iframe{
     inset:auto; left:50%; top:50%; transform:translate(-50%,-50%);
+    width:max(100%,177.778vh); height:max(100%,56.25vw);
     width:max(100cqw,177.778cqh);
     height:max(100cqh,56.25cqw);
   }
   .stage:fullscreen{background:#000}
-  .stage:fullscreen .player-shell{width:min(100cqw,177.778cqh)}
-  .stage.fill:fullscreen .player-shell{width:100cqw;height:100cqh}
+  .stage:fullscreen .player-shell{width:min(100%,177.778vh);width:min(100cqw,177.778cqh)}
+  .stage.fill:fullscreen .player-shell{width:100%;height:100%;width:100cqw;height:100cqh}
 
   .empty-state{
     position:absolute;inset:0;display:none;place-items:center;text-align:center;
@@ -96,15 +104,21 @@
     transition:background .15s,color .15s;
   }
   .knob-diag.hit{background:rgba(255,176,32,.92);color:#1a1200}
+  /* Theater-mode recall: one small translucent pill, bottom-right.
+     Dimmed so it does not distract, fully opaque on hover / knob focus. */
   .show-panel-btn{
-    position:absolute;top:14px;right:14px;z-index:7;display:none;
-    min-height:52px;padding:0 20px;border-radius:999px;
-    background:rgba(18,22,28,.88);border:1px solid var(--line);
-    font-size:15px;font-weight:700;align-items:center;gap:8px;backdrop-filter:blur(6px);
+    position:absolute;right:14px;z-index:7;display:none;
+    bottom:calc(14px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    min-height:48px;padding:0 18px;border-radius:999px;
+    background:rgba(18,22,28,.55);border:1px solid rgba(255,255,255,.30);color:#fff;
+    font-size:14.5px;font-weight:700;align-items:center;gap:8px;backdrop-filter:blur(6px);
+    opacity:.45;transition:opacity .2s,background .2s;
   }
-  .show-panel-btn:hover{border-color:#4da3ff}
+  .show-panel-btn:hover,.show-panel-btn:focus{opacity:1;background:rgba(18,22,28,.94);border-color:#4da3ff}
   body.panel-hidden .panel{display:none}
   body.panel-hidden .show-panel-btn{display:flex}
+  .hud-bottom-left{transition:opacity .2s}
+  body.panel-hidden .hud-bottom-left{opacity:.55}
 
   .error-banner{
     position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:8;
@@ -118,50 +132,50 @@
     background:var(--red);color:#fff;font-weight:700;
   }
 
-  /* ---------- Control panel (right) ---------- */
+  /* ---------- Control panel (right, kept narrow: video first) ---------- */
   .panel{
-    flex:0 0 clamp(332px,27vw,424px);
+    flex:0 0 clamp(272px,21vw,320px);
     background:linear-gradient(180deg,#141a22 0%,var(--panel) 120px);
     border-left:1px solid var(--line);
-    display:flex;flex-direction:column;gap:10px;
-    padding:14px 14px 10px;min-height:0;overflow:hidden;
+    display:flex;flex-direction:column;gap:8px;
+    padding:12px 12px 10px;min-height:0;overflow:hidden;
   }
-  .panel-head{display:flex;align-items:center;gap:10px}
+  .panel-head{display:flex;align-items:center;gap:9px}
   .panel-head .dot{width:11px;height:11px;border-radius:50%;background:var(--red);box-shadow:0 0 12px rgba(255,31,61,.8)}
-  .panel-head h1{margin:0;font-size:17px;font-weight:900;letter-spacing:.02em;white-space:nowrap}
-  .panel-head .sub{color:var(--faint);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .panel-head h1{margin:0;font-size:16px;font-weight:900;letter-spacing:.02em;white-space:nowrap}
+  .panel-head .sub{color:var(--faint);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .head-spacer{flex:1}
   .icon-btn{
-    width:48px;height:48px;border-radius:12px;display:grid;place-items:center;
+    width:44px;height:44px;border-radius:12px;display:grid;place-items:center;
     background:var(--panel2);border:1px solid var(--line);color:var(--muted);
   }
   .icon-btn:hover{color:#fff;border-color:#46536a}
 
   .url-row{display:flex;gap:8px}
   .url-input{
-    flex:1;min-width:0;height:54px;border-radius:12px;
+    flex:1;min-width:0;height:50px;border-radius:12px;
     background:#0b0f15;border:1.5px solid var(--line);color:var(--text);
-    padding:0 14px;font-size:15.5px;font-family:inherit;
+    padding:0 12px;font-size:15px;font-family:inherit;
   }
   .url-input::placeholder{color:var(--faint)}
   .url-input:focus{border-color:var(--amber);outline:3px solid rgba(255,176,32,.4);outline-offset:1px}
   .paste-btn{
-    flex:none;height:54px;padding:0 16px;border-radius:12px;
+    flex:none;height:50px;padding:0 13px;border-radius:12px;
     background:var(--panel3);border:1px solid var(--line);
-    font-size:15px;font-weight:700;display:flex;align-items:center;gap:7px;
+    font-size:14.5px;font-weight:700;display:flex;align-items:center;gap:6px;
   }
   .paste-btn:hover{border-color:#46536a}
   .action-row{display:grid;grid-template-columns:1.25fr 1fr;gap:8px}
   .btn-play-now{
-    height:52px;border-radius:12px;background:linear-gradient(180deg,#ff2e4d,var(--red-dark));
-    color:#fff;font-size:16.5px;font-weight:900;letter-spacing:.03em;
-    display:flex;align-items:center;justify-content:center;gap:8px;
+    height:50px;border-radius:12px;background:linear-gradient(180deg,#ff2e4d,var(--red-dark));
+    color:#fff;font-size:15.5px;font-weight:900;letter-spacing:.03em;
+    display:flex;align-items:center;justify-content:center;gap:7px;
     box-shadow:0 6px 20px rgba(255,31,61,.35);
   }
   .btn-play-now:hover{filter:brightness(1.12)}
   .btn-add{
-    height:52px;border-radius:12px;background:var(--panel3);border:1px solid var(--line);
-    font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;
+    height:50px;border-radius:12px;background:var(--panel3);border:1px solid var(--line);
+    font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:7px;
   }
   .btn-add:hover{border-color:#46536a}
 
@@ -178,7 +192,7 @@
 
   .transport{display:grid;grid-template-columns:1fr 1.35fr 1fr;gap:8px}
   .t-btn{
-    height:60px;border-radius:14px;background:var(--panel2);border:1px solid var(--line);
+    height:56px;border-radius:14px;background:var(--panel2);border:1px solid var(--line);
     display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
     font-size:12.5px;font-weight:700;color:var(--muted);
   }
@@ -190,12 +204,12 @@
   }
   .t-btn.main:hover{filter:brightness(1.12);background:linear-gradient(180deg,#ff2e4d,var(--red-dark))}
 
-  .options-row{display:flex;align-items:center;gap:8px}
+  .options-row{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
   .opt-btn{
-    flex:1;height:48px;padding:0 11px;border-radius:12px;justify-content:center;
+    height:54px;padding:4px 2px;border-radius:12px;justify-content:center;
     background:var(--panel2);border:1px solid var(--line);
-    font-size:13.5px;font-weight:700;color:var(--muted);
-    display:flex;align-items:center;gap:6px;
+    font-size:12.5px;font-weight:700;color:var(--muted);white-space:nowrap;
+    display:flex;flex-direction:column;align-items:center;gap:3px;
   }
   .opt-btn:hover{color:#fff;border-color:#46536a}
   .opt-btn.on{color:var(--amber);border-color:rgba(255,176,32,.55);background:rgba(255,176,32,.08)}
@@ -213,11 +227,11 @@
   .mini-btn.on{color:var(--amber);border-color:rgba(255,176,32,.55)}
   .mini-btn.danger-confirm{color:#fff;background:var(--red-dark);border-color:transparent}
 
-  .shortcuts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .shortcuts{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
   .shortcut{
-    height:64px;border-radius:12px;padding:5px 6px;
+    height:58px;border-radius:12px;padding:4px 3px;
     background:var(--panel2);border:1px solid var(--line);
-    font-size:13.5px;font-weight:700;line-height:1.25;
+    font-size:12.5px;font-weight:700;line-height:1.25;
     display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
     overflow:hidden;
   }
@@ -245,10 +259,10 @@
   .q-item.current{border-color:var(--red);background:rgba(255,31,61,.09)}
   .q-item.failed{opacity:.5}
   .q-thumb{
-    flex:none;width:76px;height:43px;border-radius:8px;object-fit:cover;background:#000;
+    flex:none;width:64px;height:36px;border-radius:8px;object-fit:cover;background:#000;
   }
   .q-thumb-ph{
-    flex:none;width:76px;height:43px;border-radius:8px;background:var(--panel3);
+    flex:none;width:64px;height:36px;border-radius:8px;background:var(--panel3);
     display:grid;place-items:center;color:var(--muted);
   }
   .q-meta{flex:1;min-width:0}
@@ -331,12 +345,12 @@
   }
   /* Short landscape screens (car head unit height) */
   @media (max-height:560px) and (min-width:901px){
-    .panel{gap:7px;padding:10px 12px 8px}
-    .t-btn{height:50px}
-    .url-input,.paste-btn{height:46px}
-    .btn-play-now,.btn-add{height:46px}
-    .shortcut{height:54px;font-size:12.5px}
-    .opt-btn{height:42px}
+    .panel{gap:6px;padding:9px 11px 8px;flex-basis:clamp(262px,20vw,300px)}
+    .t-btn{height:48px}
+    .url-input,.paste-btn{height:44px}
+    .btn-play-now,.btn-add{height:44px}
+    .shortcut{height:50px;font-size:12px}
+    .opt-btn{height:46px}
     .warning{display:none}
   }
 </style>
@@ -354,7 +368,7 @@
             <svg width="38" height="38" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
           </div>
           <h2>貼上 YouTube 連結開始播放</h2>
-          <p>在右側貼上影片、直播、Shorts 或播放清單連結，按「立即播放」。也可以先點右側「跨年直播」選台。</p>
+          <p>在右側貼上影片、直播、Shorts 或播放清單連結，按「立即播放」，或點「跨年直播」選台。按「劇場」可收起控制欄、影片滿版。</p>
         </div>
       </div>
     </div>
@@ -381,10 +395,10 @@
       <span class="dot" aria-hidden="true"></span>
       <div style="min-width:0">
         <h1>YouTube 車機播放</h1>
-        <div class="sub">Mazda3 超寬螢幕 · 16:9 等比</div>
+        <div class="sub">影片優先 · 劇場模式滿版</div>
       </div>
       <div class="head-spacer"></div>
-      <button type="button" class="icon-btn" id="hidePanelBtn" aria-label="隱藏控制欄" title="隱藏控制欄，畫面最大化">
+      <button type="button" class="icon-btn" id="hidePanelBtn" aria-label="劇場模式：收起控制欄，影片滿版" title="劇場模式：收起控制欄，影片滿版">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
       </button>
     </div>
@@ -436,6 +450,10 @@
       <button type="button" class="opt-btn" id="fillBtn" aria-pressed="false" title="填滿超寬螢幕（上下裁切）／16:9 等比">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/></svg>
         <span id="fillLabel">填滿</span>
+      </button>
+      <button type="button" class="opt-btn" id="theaterBtn" aria-pressed="false" title="劇場模式：收起控制欄，影片吃滿整個畫面">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="13" rx="2"/><path d="M10.2 8.2v5.6l4.8-2.8z" fill="currentColor" stroke="none"/><path d="M8.5 21h7"/></svg>
+        劇場
       </button>
       <button type="button" class="opt-btn" id="fullscreenBtn" title="全螢幕">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 4h6v2.4H6.4V10H4zM14 4h6v6h-2.4V6.4H14zM4 14h2.4v3.6H10V20H4zM17.6 14H20v6h-6v-2.4h3.6z"/></svg>
@@ -1270,8 +1288,27 @@
   els.fillBtn.addEventListener("click", function(){
     state.fill = !state.fill;
     syncOptionButtons(); save();
-    toast(state.fill ? "填滿超寬螢幕（上下裁切）" : "16:9 等比顯示");
+    requestAnimationFrame(updateSizeBadge);
+    toast(state.fill ? "填滿超寬螢幕（上下裁切，無黑邊）" : "16:9 等比顯示");
   });
+  /* Theater mode: panel collapses to the small bottom-right recall
+     pill and the stage/video expands to the full viewport. Focus
+     moves to the recall pill so the knob can always bring it back. */
+  function setTheater(on){
+    document.body.classList.toggle("panel-hidden", on);
+    var tb = $("theaterBtn");
+    tb.classList.toggle("on", on);
+    tb.setAttribute("aria-pressed", on ? "true" : "false");
+    if(on) focusEl($("showPanelBtn"));
+    else focusEl(tb);
+    requestAnimationFrame(updateSizeBadge);
+  }
+  function toggleTheater(){
+    var on = !document.body.classList.contains("panel-hidden");
+    setTheater(on);
+    toast(on ? "劇場模式：影片滿版，點右下角叫回控制欄" : "已顯示控制欄");
+  }
+  $("theaterBtn").addEventListener("click", toggleTheater);
   $("fullscreenBtn").addEventListener("click", function(){
     var target = els.stage;
     if(document.fullscreenElement){
@@ -1280,24 +1317,16 @@
     }
     if(target.requestFullscreen){
       target.requestFullscreen().catch(function(){
-        document.body.classList.add("panel-hidden");
-        focusEl($("showPanelBtn"));
-        toast("此瀏覽器不支援全螢幕，已隱藏控制欄");
+        setTheater(true);
+        toast("此瀏覽器不支援全螢幕，已切換劇場模式滿版");
       });
     }else{
-      document.body.classList.add("panel-hidden");
-      focusEl($("showPanelBtn"));
-      toast("已隱藏控制欄，點右上角可恢復");
+      setTheater(true);
+      toast("劇場模式：影片滿版，點右下角叫回控制欄");
     }
   });
-  $("hidePanelBtn").addEventListener("click", function(){
-    document.body.classList.add("panel-hidden");
-    focusEl($("showPanelBtn"));
-  });
-  $("showPanelBtn").addEventListener("click", function(){
-    document.body.classList.remove("panel-hidden");
-    focusFirstShortcut();
-  });
+  $("hidePanelBtn").addEventListener("click", function(){ setTheater(true); });
+  $("showPanelBtn").addEventListener("click", function(){ setTheater(false); });
   $("errorNextBtn").addEventListener("click", function(){
     hideError(); nextInQueue(false);
   });
@@ -1456,16 +1485,14 @@
         else $("playPauseBtn").click();
         break;
       case "Escape":
-        if(document.body.classList.contains("panel-hidden")){
-          document.body.classList.remove("panel-hidden");
-          focusFirstShortcut();
-        }
+        if(document.body.classList.contains("panel-hidden")) setTheater(false);
         break;
       default:
         if(els.modal.classList.contains("show")) break;
         if(key === "n" || key === "N") nextInQueue(false);
         else if(key === "p" || key === "P") prevInQueue();
         else if(key === "f" || key === "F") $("fullscreenBtn").click();
+        else if(key === "t" || key === "T") toggleTheater();
     }
   });
   // Space activates on keydown above; stop the native keyup click so
@@ -1496,7 +1523,12 @@
     var w = window.innerWidth, h = window.innerHeight;
     var ratio = (w / h);
     var ratioText = ratio >= 2.4 ? "超寬" : ratio >= 1.7 ? "寬螢幕" : ratio >= 1.2 ? "橫向" : "直向";
-    els.sizeBadge.innerHTML = "視窗 <b>" + w + " × " + h + "</b> · " + ratioText;
+    var shell = $("playerShell");
+    var rect = shell ? shell.getBoundingClientRect() : null;
+    var videoText = (rect && rect.width > 0)
+      ? " · 影片 <b>" + Math.round(rect.width) + " × " + Math.round(rect.height) + "</b>"
+      : "";
+    els.sizeBadge.innerHTML = "視窗 <b>" + w + " × " + h + "</b> · " + ratioText + videoText;
   }
   window.addEventListener("resize", updateSizeBadge);
   window.addEventListener("orientationchange", function(){ setTimeout(updateSizeBadge, 250); });
