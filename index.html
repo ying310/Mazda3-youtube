@@ -17,12 +17,11 @@
     --radius:14px;
   }
   *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
-  html,body{height:100%}
+  html,body{width:100%;height:100%;margin:0;padding:0}
   body{
-    margin:0; background:var(--bg); color:var(--text);
+    background:var(--bg); color:var(--text);
     font-family:"Noto Sans TC",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
-    overflow:hidden; height:100dvh;
-    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+    overflow:hidden; width:100%; height:100%; height:100dvh;
   }
   button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
   /* Knob / keyboard focus: thick amber ring, readable from the driver's seat */
@@ -36,25 +35,24 @@
   .q-item:focus{border-color:var(--amber);background:rgba(255,176,32,.10)}
   svg{display:block;flex:none}
 
-  .app{position:relative;height:100%;width:100%}
+  .app{position:relative;width:100%;height:100%;margin:0;padding:0}
 
   /* ---------- Stage: video always fills the whole viewport ----------
      The control panel is a collapsible overlay drawer (below), so it
-     never squeezes the stage whether it is open or closed. */
+     never squeezes the stage whether it is open or closed. The shell
+     and the YouTube iframe both stretch to 100% x 100% of the stage
+     (which is 100% of the viewport, or of the dashboard iframe when
+     embedded); YouTube letterboxes the 16:9 video inside its own
+     frame, so there is no extra black border from this page. */
   .stage{
-    position:absolute;inset:0; min-width:0; background:#000;
-    display:grid; place-items:center; overflow:hidden;
+    position:absolute;inset:0; width:100%;height:100%;
+    margin:0;padding:0; min-width:0; background:#000;
+    display:block; overflow:hidden;
     container-type:size;
   }
   .player-shell{
-    position:relative; background:#000; overflow:hidden; flex:none;
-    /* Largest 16:9 box that fits the stage: width-bound on tall
-       screens, height-bound on the ultrawide car display. The vh/dvh
-       fallbacks keep it full-size on webviews without container units. */
-    width:min(100%,177.778vh);
-    width:min(100%,177.778dvh);
-    width:min(100cqw,177.778cqh);
-    aspect-ratio:16/9;
+    position:relative; background:#000; overflow:hidden;
+    width:100%;height:100%;margin:0;padding:0;
   }
   #player,.player-shell iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#000}
   /* Fill mode: scale the 16:9 frame to cover the whole stage, cropping top/bottom */
@@ -65,8 +63,8 @@
     width:max(100cqw,177.778cqh);
     height:max(100cqh,56.25cqw);
   }
-  .stage:fullscreen{background:#000}
-  .stage:fullscreen .player-shell{width:min(100%,177.778vh);width:min(100cqw,177.778cqh)}
+  .stage:fullscreen{background:#000;width:100%;height:100%}
+  .stage:fullscreen .player-shell{width:100%;height:100%}
   .stage.fill:fullscreen .player-shell{width:100%;height:100%;width:100cqw;height:100cqh}
 
   .empty-state{
